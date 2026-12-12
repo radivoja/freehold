@@ -8,6 +8,7 @@ import java.util.UUID
 interface OrderRepository : JpaRepository<Order, UUID> {
     fun findByCustomerId(customerId: UUID): List<Order>
     fun findByStatus(status: OrderStatus): List<Order>
+    fun findDistinctByItemsSellerId(sellerId: UUID, pageable: Pageable): Page<Order>
 
     override fun findAll(pageable: Pageable): Page<Order>
 }

@@ -30,6 +30,12 @@ class OrderController(private val orderService: OrderService) {
     fun getOrdersByCustomer(@PathVariable customerId: UUID): List<OrderResponse> =
         orderService.getOrdersByCustomer(customerId)
 
+    @GetMapping("/seller/{sellerId}")
+    fun getOrdersBySeller(@PathVariable sellerId: UUID,
+        @RequestParam(defaultValue = "0") page: Int, @RequestParam(defaultValue = "10") size: Int,
+        @RequestParam(defaultValue = "createdAt") sort: String, @RequestParam(defaultValue = "desc") direction: String):
+            Page<OrderResponse> = orderService.getOrdersBySeller(sellerId, page, size, sort, direction)
+
     @PatchMapping("/{id}/status")
     fun updateStatus(
         @PathVariable id: UUID,

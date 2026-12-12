@@ -116,7 +116,8 @@ $AWS dynamodb put-item --table-name rbac-permissions --item '{
     {"S": "PUT /goods/*"},
     {"S": "POST /goods/*"},
     {"S": "DELETE /goods/*"},
-    {"S": "GET /marketplace/*"}
+    {"S": "GET /marketplace/*"},
+    {"S": "GET /order/*"}
   ]}
 }'
 $AWS dynamodb put-item --table-name rbac-permissions --item '{

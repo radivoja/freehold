@@ -35,11 +35,11 @@ The Lambda Authorizer validates JWT signatures, reads `cognito:groups` from the 
 
 | Service | Language | Port | Description |
 |---------|----------|------|-------------|
-| Production | Java / Spring Boot | 8090 | Goods CRUD, owner isolation, "Put on Sale" via SQS, Datafaker seeder |
-| Marketplace | Java / Spring Boot | 8091 | Per-good listings with seller, market sell, legacy async supply |
-| Order | Kotlin / Spring Boot | 8093 | Order placement and lifecycle management |
+| Goods | Java / Spring Boot | 8090 | Goods CRUD, owner isolation, "Put on Sale", stock reservation, Datafaker seeder |
+| Marketplace | Java / Spring Boot | 8091 | Marketplace listings, reads from goods DB |
+| Order | Kotlin / Spring Boot | 8093 | Order lifecycle, cart, cancel with stock restore, admin user listing via Cognito |
 | Notification | Python / FastAPI | 8092 | Event-driven alerts via SQS consumer |
-| SPA | React / Vite | 3000 | Frontend — login, marketplace, role-aware UI |
+| SPA | React / Vite | 3000 | Frontend — login, marketplace, orders, admin panel, role-aware UI |
 
 ## Tech Stack
 
@@ -76,7 +76,7 @@ docker compose up --build
 | URL | What |
 |-----|------|
 | http://localhost:3000 | SPA |
-| http://localhost:8090 | Production API |
+| http://localhost:8090 | Goods API |
 | http://localhost:8091 | Marketplace API |
 | http://localhost:8093 | Order API |
 | http://localhost:4566 | MiniStack (AWS emulator) |
@@ -110,6 +110,8 @@ Three-layer authentication and authorization using AWS Cognito:
 | landowner2@freehold.com | LANDOWNER |
 | landowner3@freehold.com | LANDOWNER |
 | customer@freehold.com | CUSTOMER |
+| customer2@freehold.com | CUSTOMER |
+| customer3@freehold.com | CUSTOMER |
 | admin@freehold.com | ADMIN |
 
 Login is required — unauthenticated users see only the login page. The SPA uses `amazon-cognito-identity-js` for authentication and attaches the JWT as a Bearer token on every API call.
@@ -122,7 +124,9 @@ Login is required — unauthenticated users see only the login page. The SPA use
 | PUT /market/sell/** | LANDOWNER or ADMIN |
 | POST /orders/** | CUSTOMER or ADMIN |
 | GET /orders/** | Authenticated |
-| PATCH /orders/** | ADMIN |
+| GET /orders/seller/{id} | LANDOWNER, CUSTOMER or ADMIN |
+| PATCH /orders/** | CUSTOMER or ADMIN |
+| GET /admin/** | ADMIN |
 | /notification/** | Public |
 
 ## Put on Sale Flow
@@ -143,7 +147,7 @@ If the SQS publish fails, the transaction rolls back and stock is unchanged (503
 
 ## API Endpoints
 
-### Production (:8090)
+### Goods (:8090)
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
@@ -155,6 +159,8 @@ If the SQS publish fails, the transaction rolls back and stock is unchanged (503
 | PUT | /goods/{id}/produce/{amount} | Increase quantity |
 | PUT | /goods/{id}/sell/{amount} | Put on sale → SQS → marketplace |
 | PUT | /goods/{id}/supply/{amount} | Legacy supply order |
+| POST | /reserve | Reserve stock for order |
+| POST | /restore | Restore stock on cancel |
 
 ### Marketplace (:8091)
 
@@ -169,11 +175,14 @@ If the SQS publish fails, the transaction rolls back and stock is unchanged (503
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| POST | /orders | Place an order |
+| POST | /orders | Place an order (reserves stock) |
 | GET | /orders | List all orders |
 | GET | /orders/{id} | Get order by ID |
 | GET | /orders/customer/{customerId} | Get by customer |
+| GET | /orders/seller/{sellerId} | Get orders containing seller's goods |
+| PATCH | /orders/{id}/cancel | Cancel order (restores stock) |
 | PATCH | /orders/{id}/status?status=X | Update status |
+| GET | /admin/users | List all Cognito users with roles |
 
 ### Notification (:8092)
 
@@ -187,14 +196,24 @@ If the SQS publish fails, the transaction rolls back and stock is unchanged (503
 
 ```
 PLACED -> CONFIRMED -> SHIPPED -> DELIVERED
-                               -> CANCELLED
+   |                           -> CANCELLED
+   +-> CANCELLED (customer cancel, restores stock)
+   +-> FAILED (stock reservation failed)
 ```
+
+## Role-Based Views
+
+**LANDOWNER** — Goods management (CRUD, Put on Sale), Marketplace browsing, Incoming Orders (orders containing their goods)
+
+**CUSTOMER** — Marketplace browsing, Cart, Order placement & cancellation
+
+**ADMIN** — Read-only Admin Panel (all orders, all goods, all users), Marketplace & Orders browsing
 
 ## Project Structure
 
 ```
 Freehold/
-├── production/          Java/Maven - Goods inventory service
+├── goods/               Java/Maven - Goods inventory service
 ├── marketplace/         Java/Maven - Marketplace service
 ├── order/               Kotlin/Maven - Order service
 ├── spa/                 React/Vite - Frontend

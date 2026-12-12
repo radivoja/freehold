@@ -54,6 +54,7 @@ export const cartApi = {
 export const orderApi = {
   getAll: (params = {}) => request(`/order/orders${buildQuery(params)}`),
   getById: (id) => request(`/order/orders/${id}`),
+  getBySeller: (sellerId, params = {}) => request(`/order/orders/seller/${sellerId}${buildQuery(params)}`),
   create: (order) => request('/order/orders', { method: 'POST', body: JSON.stringify(order) }),
   cancel: (id) => request(`/order/orders/${id}/cancel`, { method: 'PATCH' }),
   updateStatus: (id, status) => request(`/order/orders/${id}/status?status=${status}`, { method: 'PATCH' }),
