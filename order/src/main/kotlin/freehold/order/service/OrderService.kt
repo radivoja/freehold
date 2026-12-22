@@ -131,6 +131,12 @@ class OrderService(
         return result.map { it.toResponse() }
     }
 
+    fun getOrdersByCustomer(customerId: UUID, page: Int, size: Int, sort: String, direction: String): Page<OrderResponse> {
+        val dir = if (direction.equals("asc", ignoreCase = true)) Sort.Direction.ASC else Sort.Direction.DESC
+        val pageable = PageRequest.of(page, size, Sort.by(dir, sort))
+        return orderRepository.findByCustomerId(customerId, pageable).map { it.toResponse() }
+    }
+
     fun getOrdersBySeller(sellerId: UUID, page: Int, size: Int, sort: String, direction: String): Page<OrderResponse> {
         val dir = if (direction.equals("asc", ignoreCase = true)) Sort.Direction.ASC else Sort.Direction.DESC
         val pageable = PageRequest.of(page, size, Sort.by(dir, sort))

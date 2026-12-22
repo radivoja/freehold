@@ -25,6 +25,7 @@ class SecurityConfig {
             .authorizeHttpRequests {
                 it.requestMatchers(HttpMethod.GET, "/admin/**").hasRole("ADMIN")
                 it.requestMatchers(HttpMethod.POST, "/orders/**").hasAnyRole("CUSTOMER", "ADMIN")
+                it.requestMatchers(HttpMethod.PATCH, "/orders/*/status").hasRole("ADMIN")
                 it.requestMatchers(HttpMethod.PATCH, "/orders/**").hasAnyRole("CUSTOMER", "ADMIN")
                 it.requestMatchers(HttpMethod.GET, "/orders/**").authenticated()
                 it.anyRequest().authenticated()
