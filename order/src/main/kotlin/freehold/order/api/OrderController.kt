@@ -4,9 +4,11 @@ import freehold.order.domain.OrderStatus
 import freehold.order.service.OrderService
 import org.springframework.data.domain.Page
 import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.web.bind.annotation.*
+import org.springframework.web.server.ResponseStatusException
 import java.util.UUID
 
 @RestController
@@ -58,4 +60,8 @@ class OrderController(private val orderService: OrderService) {
         jwt.checkOwner(orderService.getOrder(id).customerId)
         return orderService.cancelOrder(id)
     }
+
+    // so the web app can show the reason instead of "409 Conflict"
+    @ExceptionHandler(ResponseStatusException::class)
+    fun showReason(e: ResponseStatusException) = ResponseEntity.status(e.statusCode).body(mapOf("message" to e.reason))
 }

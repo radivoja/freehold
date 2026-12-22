@@ -16,8 +16,12 @@ import org.springframework.http.MediaType
 import org.springframework.stereotype.Service
 import org.springframework.web.client.RestClient
 import org.springframework.web.server.ResponseStatusException
+import java.math.BigDecimal
 import java.time.LocalDateTime
 import java.util.UUID
+
+// what an order needs from goods, all null when the goods do not exist
+data class GoodsInfo(val name: String?, val ownerId: UUID?, val price: BigDecimal?)
 
 @Service
 class OrderService(
@@ -34,13 +38,26 @@ class OrderService(
         )
 
         val items = request.items.map { item ->
+            if (item.quantity < 1) {
+                throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Quantity must be at least 1")
+            }
+
+            val goods = goodsRestClient.get().uri("/{id}", item.goodsId).retrieve().body(GoodsInfo::class.java)
+            if (goods?.name == null || goods.ownerId == null || goods.price == null) {
+                throw ResponseStatusException(HttpStatus.CONFLICT, "Some goods in your cart are no longer for sale")
+            }
+            // unitPrice is the price the customer saw, it can be old
+            if (goods.price.compareTo(item.unitPrice) != 0) {
+                throw ResponseStatusException(HttpStatus.CONFLICT, "${goods.name} now costs ${goods.price} RSD, remove it from the cart and add it again")
+            }
+
             OrderItem(
                 order = order,
                 goodsId = item.goodsId,
-                goodsName = item.goodsName,
-                sellerId = item.sellerId,
+                goodsName = goods.name,
+                sellerId = goods.ownerId,
                 quantity = item.quantity,
-                unitPrice = item.unitPrice
+                unitPrice = goods.price
             )
         }
 
@@ -69,7 +86,7 @@ class OrderService(
             savedOrder.updatedAt = LocalDateTime.now()
             orderRepository.save(savedOrder)
             log.error("Reserve failed for order {}: {}", savedOrder.id, e.message)
-            throw ResponseStatusException(HttpStatus.CONFLICT, e.message ?: "Stock reservation failed")
+            throw ResponseStatusException(HttpStatus.CONFLICT, "Stock reservation failed")
         }
 
         return savedOrder.toResponse()

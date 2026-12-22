@@ -28,7 +28,7 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.GET, "/goods/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/{id}").authenticated()
                         .requestMatchers(HttpMethod.POST, "/reserve").permitAll()
                         .requestMatchers(HttpMethod.POST, "/restore").permitAll()
                         .anyRequest().hasAnyRole("LANDOWNER", "ADMIN"))

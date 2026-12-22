@@ -19,8 +19,6 @@ export default function Cart() {
         customerId: user.sub,
         items: items.map(i => ({
           goodsId: i.goodsId,
-          goodsName: i.goodsName,
-          sellerId: i.sellerId,
           quantity: i.quantity,
           unitPrice: i.unitPrice
         }))

@@ -19,7 +19,7 @@ class OrderItem(
     @Column(name = "goods_id", nullable = false)
     var goodsId: UUID = UUID.randomUUID(),
 
-    @Column(nullable = false, length = 30)
+    @Column(nullable = false)
     var goodsName: String = "",
 
     @Column(name = "seller_id", nullable = false)

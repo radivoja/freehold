@@ -9,8 +9,6 @@ import java.util.UUID
 
 data class CreateOrderItemRequest(
     val goodsId: UUID,
-    val goodsName: String,
-    val sellerId: UUID,
     val quantity: Int,
     val unitPrice: BigDecimal
 )
