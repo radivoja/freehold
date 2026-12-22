@@ -1,9 +1,11 @@
 package freehold.goods.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -23,14 +25,15 @@ import java.util.stream.Collectors;
 public class SecurityConfig {
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http, @Value("${goods.service.secret}") String secret) throws Exception {
         http
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/{id}").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/reserve").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/restore").permitAll()
+                        // only the order service knows the secret
+                        .requestMatchers(HttpMethod.POST, "/reserve", "/restore").access((user, call) ->
+                                new AuthorizationDecision(!secret.isBlank() && secret.equals(call.getRequest().getHeader("X-Service-Secret"))))
                         .anyRequest().hasAnyRole("LANDOWNER", "ADMIN"))
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt ->
                         jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())));

@@ -260,6 +260,7 @@ ORDER_INT=$($AWS apigatewayv2 create-integration \
 echo "Created Order integration: $ORDER_INT"
 
 # Lambda Authorizer on API Gateway (replaces JWT Authorizer)
+# No caching (ttl 0): the identity source is the same for everyone, so one caller's answer would be used for all
 AUTHORIZER_ID=$($AWS apigatewayv2 create-authorizer \
   --api-id $API_ID \
   --authorizer-type REQUEST \
@@ -267,6 +268,7 @@ AUTHORIZER_ID=$($AWS apigatewayv2 create-authorizer \
   --authorizer-payload-format-version 2.0 \
   --enable-simple-responses \
   --identity-source '$context.accountId' \
+  --authorizer-result-ttl-in-seconds 0 \
   --name rbac-authorizer \
   --query 'AuthorizerId' --output text)
 echo "Created Lambda Authorizer: $AUTHORIZER_ID"

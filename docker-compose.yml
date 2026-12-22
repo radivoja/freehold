@@ -66,6 +66,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/freehold_goods
       SPRING_DATASOURCE_USERNAME: freehold
       SPRING_DATASOURCE_PASSWORD: freehold
+      GOODS_SERVICE_SECRET: local-dev-secret
     depends_on:
       ministack:
         condition: service_healthy
@@ -107,6 +108,7 @@ services:
       SPRING_DATASOURCE_USERNAME: freehold
       SPRING_DATASOURCE_PASSWORD: freehold
       GOODS_SERVICE_URL: http://goods:8090/goods
+      GOODS_SERVICE_SECRET: local-dev-secret
     depends_on:
       ministack:
         condition: service_healthy

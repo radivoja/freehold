@@ -11,9 +11,10 @@ import org.springframework.web.client.RestClient
 class GoodsClientConfig {
 
     @Bean
-    fun goodsRestClient(@Value("\${goods.service.url}") baseUrl: String):
+    fun goodsRestClient(@Value("\${goods.service.url}") baseUrl: String, @Value("\${goods.service.secret}") secret: String):
     RestClient = RestClient.builder()
             .baseUrl(baseUrl)
+            .defaultHeader("X-Service-Secret", secret)
             // pass the user's login on to goods
             .requestInterceptor { request, body, execution ->
                 val jwt = SecurityContextHolder.getContext().authentication.principal as Jwt
