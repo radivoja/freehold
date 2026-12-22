@@ -5,59 +5,50 @@ Serbian artisan food & spirits marketplace built with microservices architecture
 ## Architecture
 
 ```
-                           Browser
-                              |
-                       Cognito (login)
-                              |
-                         SPA (React)
-                              |
-                 API Gateway + Lambda Authorizer
-                    (JWT + RBAC via DynamoDB)
-                              |
-          +------------+------+------+-------------+
-          |            |             |              |
-     Production   Marketplace     Order       Notification
-      (Java)       (Java)       (Kotlin)     (Python/FastAPI)
-          |            |             |
-          |    SQS     |             |
-          +---(goods-listings)-->+   |
-          |                         |
-          +------------+------+------+
-                              |
-                         PostgreSQL
+                         Browser ------------- Cognito (login)
+                            |
+                  nginx + web app (React)
+                            |  /api
+             API Gateway + Lambda Authorizer
+                 (role check via DynamoDB)
+                            |
+          +-----------------+-----------------+
+          |                 |                 |
+     Marketplace          Goods <--- REST --- Order
+       (Java)             (Java)            (Kotlin)
+          |                 |                 |
+          +--------+--------+                 |
+                   |                          |
+            freehold_goods              freehold_order
+             (PostgreSQL)                (PostgreSQL)
 ```
 
-In production the SPA is a static bundle on S3 served by CloudFront. API Gateway validates JWT tokens at the edge and routes requests to the backend services. Locally, nginx proxies API calls from the SPA to backend containers.
-
-The Lambda Authorizer validates JWT signatures, reads `cognito:groups` from the token, and checks route permissions against a DynamoDB table. Each Spring Boot service enforces the same roles as defense in depth.
+- **nginx** serves the web app and passes `/api` calls on to API Gateway, which sends them to the right service.
+- **Order** calls Goods directly to get the current price and seller, and to reserve or return stock.
+- **Marketplace** reads the same database as Goods and shows only what is up for sale. Seller names come from DynamoDB.
 
 ## Services
 
 | Service | Language | Port | Description |
 |---------|----------|------|-------------|
-| Goods | Java / Spring Boot | 8090 | Goods CRUD, owner isolation, "Put on Sale", stock reservation, Datafaker seeder |
-| Marketplace | Java / Spring Boot | 8091 | Marketplace listings, reads from goods DB |
-| Order | Kotlin / Spring Boot | 8093 | Order lifecycle, cart, cancel with stock restore, admin user listing via Cognito |
-| Notification | Python / FastAPI | 8092 | Event-driven alerts via SQS consumer |
-| SPA | React / Vite | 3000 | Frontend — login, marketplace, orders, admin panel, role-aware UI |
+| Goods | Java / Spring Boot | 8090 | Landowners manage their goods, put them on sale, stock is reserved here |
+| Marketplace | Java / Spring Boot | 8091 | Public list of goods for sale, with search and sorting |
+| Order | Kotlin / Spring Boot | 8093 | Cart, orders, cancelling, user list for the admin |
+| SPA | React / Vite | 3000 | Web app with different views per role |
 
 ## Tech Stack
 
-**Backend:** Spring Boot 4.2.1, Kotlin 2.4.21, Python 3.11, FastAPI
+**Backend:** Java 21, Kotlin 2.4.21, Spring Boot 4.2.1
 
 **Frontend:** React 18, Vite 5, React Router 6
 
 **Database:** PostgreSQL 16 (ddl-auto=update)
 
-**AWS (emulated via MiniStack):**
-- Cognito (user pools, groups for RBAC, post-confirmation Lambda trigger)
-- API Gateway v2 (HTTP proxy routing, Lambda authorizer)
-- Lambda (JWT + RBAC authorizer, post-confirmation group assignment)
-- SQS (goods-listings, production-orders, production-results queues)
-- SNS (notification topics)
-- S3 + CloudFront (SPA static hosting)
-- DynamoDB (RBAC permissions table, audit logging)
-- CloudWatch (metrics)
+**AWS (emulated via MiniStack 1.6.3):**
+- Cognito (users, one group per role)
+- API Gateway v2 (routing to the services)
+- Lambda, Python 3.11 (authorizer, role assignment after sign-up)
+- DynamoDB (`rbac-permissions` for roles, `freehold-users` for user data)
 
 **Infrastructure:** Docker Compose, nginx, Maven
 
@@ -75,32 +66,39 @@ docker compose up --build
 
 | URL | What |
 |-----|------|
-| http://localhost:3000 | SPA |
-| http://localhost:8090 | Goods API |
-| http://localhost:8091 | Marketplace API |
-| http://localhost:8093 | Order API |
+| http://localhost:3000 | Web app |
+| http://localhost:8090/goods | Goods API |
+| http://localhost:8091/marketplace/market | Marketplace API |
+| http://localhost:8093/order/orders | Order API |
 | http://localhost:4566 | MiniStack (AWS emulator) |
-| http://localhost:5050 | pgAdmin (admin@freehold.com/admin) |
+| http://localhost:5050 | pgAdmin |
 
-## SPA Development
+The first start creates the test users and 100 random goods. The market is empty until a landowner puts something on sale.
 
-For hot-reload frontend development without Docker:
+After changing one service, rebuild only that one:
 
 ```bash
-cd spa
-npm install
-npm run dev
+docker compose up -d --build --no-deps goods
 ```
 
-Vite proxies API calls to backend services on their local ports.
+## Stopping
+
+| Command | What happens to the data |
+|---------|--------------------------|
+| `docker compose stop` | Everything is kept |
+| `docker compose down` | Users are kept, goods and orders start over |
+| `docker compose down -v` | Everything starts over |
 
 ## Authentication
 
-Three-layer authentication and authorization using AWS Cognito:
+Every user has one role, stored as a Cognito group: LANDOWNER, CUSTOMER or ADMIN. The web app sends the login token with every API call, and it is checked twice:
 
-1. **Cognito Groups** — each user belongs to one group: LANDOWNER, CUSTOMER, or ADMIN. The group is embedded in the JWT as `cognito:groups`.
-2. **Lambda Authorizer** — validates JWT signature (JWKS), reads `cognito:groups`, checks route permissions against a DynamoDB table, and returns Allow/Deny before the request reaches any service.
-3. **Spring Boot Security** — defense in depth. Each backend validates the JWT again and enforces role-based access (`hasRole`) plus owner isolation (landlords can only manage their own goods).
+1. **Lambda Authorizer** reads the role from the token and looks up in DynamoDB which routes that role may call. It does not verify the token's signature.
+2. **Spring Security** in each service verifies the token's signature, checks the role again, and makes sure users only reach their own goods, orders and cart.
+
+Reserving and returning stock is only open to the order service, which sends a shared secret (`GOODS_SERVICE_SECRET`).
+
+The permissions per role are in `ministack/01-init-aws.sh` and are loaded on every start.
 
 **Test users** (all password `111111`):
 
@@ -114,116 +112,104 @@ Three-layer authentication and authorization using AWS Cognito:
 | customer3@freehold.com | CUSTOMER |
 | admin@freehold.com | ADMIN |
 
-Login is required — unauthenticated users see only the login page. The SPA uses `amazon-cognito-identity-js` for authentication and attaches the JWT as a Bearer token on every API call.
+## How It Works
 
-| Route | Auth |
-|-------|------|
-| GET /goods/** | Public |
-| POST/PUT/DELETE /goods/** | LANDOWNER or ADMIN |
-| GET /market/** | Public |
-| PUT /market/sell/** | LANDOWNER or ADMIN |
-| POST /orders/** | CUSTOMER or ADMIN |
-| GET /orders/** | Authenticated |
-| GET /orders/seller/{id} | LANDOWNER, CUSTOMER or ADMIN |
-| PATCH /orders/** | CUSTOMER or ADMIN |
-| GET /admin/** | ADMIN |
-| /notification/** | Public |
+### Putting goods on sale
 
-## Put on Sale Flow
+A landowner calls `PUT /goods/{id}/sell/{amount}`. Goods checks the owner and the stock, then moves that amount from storage to the market. Marketplace shows it right away.
+
+### Placing an order
+
+1. Order gets the name, price and seller of each item from Goods. If the price has changed since it was put in the cart, the order is refused.
+2. The order is saved as PENDING and the stock is reserved, for all items or none.
+3. The order becomes PLACED, or FAILED if the stock could not be reserved.
+
+### Order status
 
 ```
-Landlord calls PUT /goods/{id}/sell/{amount}
-        |
-  Production service
-  (validates ownership, deducts stock, @Transactional)
-        |
-  Publishes GoodsListedEvent → SQS (goods-listings)
-        |
-  Marketplace listener
-  (creates or updates per-good listing with seller ID)
+PENDING -> PLACED -> CONFIRMED -> SHIPPED -> DELIVERED
+   |          |
+   |          +-> CANCELLING -> CANCELLED  (stock is returned)
+   |
+   +-> FAILED  (stock could not be reserved)
 ```
 
-If the SQS publish fails, the transaction rolls back and stock is unchanged (503 returned). Each production good gets its own marketplace listing keyed by `goodsId`, carrying the seller's identity and price.
+Only PLACED orders can be cancelled. CONFIRMED, SHIPPED and DELIVERED can only be set by an admin through the API.
 
 ## API Endpoints
 
+Paths are the same through the gateway (`http://localhost:3000/api/...`) and directly on the service port. An admin can use all of them except reserve and restore.
+
 ### Goods (:8090)
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | /goods | List own goods (admin sees all) |
-| GET | /goods/{id} | Get goods by ID |
-| POST | /goods | Create new goods |
-| PUT | /goods/{id} | Update goods |
-| DELETE | /goods/{id} | Delete goods |
-| PUT | /goods/{id}/produce/{amount} | Increase quantity |
-| PUT | /goods/{id}/sell/{amount} | Put on sale → SQS → marketplace |
-| PUT | /goods/{id}/supply/{amount} | Legacy supply order |
-| POST | /reserve | Reserve stock for order |
-| POST | /restore | Restore stock on cancel |
+| Method | Endpoint | Who | Description |
+|--------|----------|-----|-------------|
+| GET | /goods | LANDOWNER | List own goods (admin sees all) |
+| GET | /goods/{id} | Logged in | Get goods by ID |
+| POST | /goods | LANDOWNER | Create goods |
+| PUT | /goods/{id} | Owner | Update goods |
+| DELETE | /goods/{id} | Owner | Delete goods |
+| PUT | /goods/{id}/sell/{amount} | Owner | Put on sale |
+| PUT | /goods/{id}/produce/{amount} | Owner | Add to storage |
+| PUT | /goods/{id}/supply/{amount} | Owner | Take from storage |
+| POST | /goods/reserve | Order service | Reserve stock for an order |
+| POST | /goods/restore | Order service | Return stock of a cancelled order |
 
 ### Marketplace (:8091)
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | /market | List all listings |
-| GET | /market/{type} | Filter by subcategory |
-| PUT | /market/sell/{goodsId} | Sell one unit from a listing |
-| PUT | /shipments/async/{type}/{amount} | Legacy async supply order via SQS |
+| Method | Endpoint | Who | Description |
+|--------|----------|-----|-------------|
+| GET | /marketplace/market | Everyone | List goods for sale |
 
 ### Order (:8093)
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | /orders | Place an order (reserves stock) |
-| GET | /orders | List all orders |
-| GET | /orders/{id} | Get order by ID |
-| GET | /orders/customer/{customerId} | Get by customer |
-| GET | /orders/seller/{sellerId} | Get orders containing seller's goods |
-| PATCH | /orders/{id}/cancel | Cancel order (restores stock) |
-| PATCH | /orders/{id}/status?status=X | Update status |
-| GET | /admin/users | List all Cognito users with roles |
+| Method | Endpoint | Who | Description |
+|--------|----------|-----|-------------|
+| GET | /order/cart/{customerId} | CUSTOMER | Get own cart |
+| POST | /order/cart | CUSTOMER | Add to cart |
+| PATCH | /order/cart/{id}?quantity=X | CUSTOMER | Change quantity |
+| DELETE | /order/cart/{id} | CUSTOMER | Remove from cart |
+| DELETE | /order/cart/clear/{customerId} | CUSTOMER | Empty the cart |
+| POST | /order/orders | CUSTOMER | Place an order |
+| GET | /order/orders | CUSTOMER | List own orders (admin sees all) |
+| GET | /order/orders/{id} | CUSTOMER | Get own order |
+| GET | /order/orders/customer/{customerId} | CUSTOMER | List own orders, without pages |
+| GET | /order/orders/seller/{sellerId} | LANDOWNER | List orders with own goods |
+| PATCH | /order/orders/{id}/cancel | CUSTOMER | Cancel own order |
+| PATCH | /order/orders/{id}/status?status=X | ADMIN | Set the status |
+| GET | /order/admin/users | ADMIN | List all users |
 
-### Notification (:8092)
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | /notifications | List all notifications |
-| GET | /notifications/count | Get count |
-| GET | /health | Health check |
-
-## Order Lifecycle
-
-```
-PLACED -> CONFIRMED -> SHIPPED -> DELIVERED
-   |                           -> CANCELLED
-   +-> CANCELLED (customer cancel, restores stock)
-   +-> FAILED (stock reservation failed)
-```
+`GET /goods`, `/marketplace/market`, `/order/orders` and `/order/orders/seller/{sellerId}` return pages and accept `page`, `size`, `sort` and `direction`. Goods and marketplace also accept `search`.
 
 ## Role-Based Views
 
-**LANDOWNER** — Goods management (CRUD, Put on Sale), Marketplace browsing, Incoming Orders (orders containing their goods)
+**LANDOWNER** — Own goods (create, delete, put on sale), marketplace, incoming orders with their goods
 
-**CUSTOMER** — Marketplace browsing, Cart, Order placement & cancellation
+**CUSTOMER** — Marketplace, cart, own orders (place and cancel)
 
-**ADMIN** — Read-only Admin Panel (all orders, all goods, all users), Marketplace & Orders browsing
+**ADMIN** — All goods and orders, marketplace, read-only admin panel (orders, goods, users)
+
+## Not Built Yet
+
+- Messages between services (SQS) and notifications
+- Landowners confirming and shipping their orders
+- Editing goods in the web app (the API can do it)
+- Saving newly registered users in `freehold-users`, so they are missing from the admin's user list
+- Hot reload with `npm run dev`. It fails for now: Vite needs a setting for the login library, and the login settings (`config.json`) only exist in the container
+- Hosting the web app on S3 and CloudFront. The init script already creates both, along with an invoice bucket and an `audit-log` table, but nothing uses them
 
 ## Project Structure
 
 ```
-Freehold/
-├── goods/               Java/Maven - Goods inventory service
+freehold/
+├── goods/               Java/Maven - Goods service
 ├── marketplace/         Java/Maven - Marketplace service
-├── order/               Kotlin/Maven - Order service
-├── spa/                 React/Vite - Frontend
-├── ministack/           AWS init scripts (Cognito, Lambda, API Gateway, DynamoDB, S3)
-├── postgres/            Database init SQL
-└── docker-compose.yml   Service orchestration
-```
-
-## Stopping
-
-```bash
-docker compose down
+├── order/               Kotlin/Maven - Order service (own Dockerfile)
+├── spa/                 React/Vite - Web app
+├── lambda/              Python - Authorizer and role assignment after sign-up
+├── ministack/           AWS init script (Cognito, Lambda, API Gateway, DynamoDB, S3)
+├── postgres/            Creates the two databases
+├── pgadmin/             pgAdmin connection settings
+├── Dockerfile           Builds goods and marketplace
+└── docker-compose.yml   Starts everything
 ```
