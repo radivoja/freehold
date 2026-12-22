@@ -8,7 +8,7 @@ WORKDIR /build
 COPY ${SERVICE}/pom.xml .
 COPY ${SERVICE}/src ./src
 
-RUN mvn -DskipTests -q package && \
+RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -DskipTests -q package && \
     find target -maxdepth 1 -name '*.jar' -not -name '*-plain*' | head -1 | \
     xargs -I{} cp {} /app.jar
 
