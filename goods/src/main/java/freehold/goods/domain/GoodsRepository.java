@@ -27,6 +27,6 @@ public interface GoodsRepository extends JpaRepository<Goods, UUID> {
     int reduceQuantityForMarket(@Param("id") UUID id, @Param("amount") int amount);
 
     @Modifying
-    @Query("UPDATE Goods g SET g.quantityForMarket = LEAST(g.quantityForMarket + :amount, g.quantityAvailable + g.quantityForMarket) WHERE g.id = :id")
+    @Query("UPDATE Goods g SET g.quantityForMarket = g.quantityForMarket + :amount WHERE g.id = :id")
     int restoreQuantityForMarket(@Param("id") UUID id, @Param("amount") int amount);
 }
