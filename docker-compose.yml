@@ -7,8 +7,14 @@ services:
       - "4510:4510"
     environment:
       DEFAULT_REGION: us-east-1
+      PERSIST_STATE: "1"
+      STATE_DIR: /state
     volumes:
       - ./ministack:/etc/ministack/init/boot.d
+      - ministack-data:/state
+    depends_on:
+      ministack-init:
+        condition: service_completed_successfully
     healthcheck:
       test: [ "CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://localhost:4566/')\"" ]
       interval: 5s
@@ -18,16 +24,17 @@ services:
 
   ministack-init:
     image: ministackorg/ministack
-    depends_on:
-      ministack:
-        condition: service_healthy
     environment:
       AWS_ACCESS_KEY_ID: test
       AWS_SECRET_ACCESS_KEY: test
+      DEFAULT_REGION: us-east-1
+      PERSIST_STATE: "1"
+      STATE_DIR: /state
     entrypoint: ["bash", "/init/01-init-aws.sh"]
     volumes:
       - ./ministack:/init
       - ./lambda:/lambda:ro
+      - ministack-data:/state
 
   postgres:
     image: postgres:16
@@ -60,8 +67,8 @@ services:
       SPRING_DATASOURCE_USERNAME: freehold
       SPRING_DATASOURCE_PASSWORD: freehold
     depends_on:
-      ministack-init:
-        condition: service_completed_successfully
+      ministack:
+        condition: service_healthy
       postgres:
         condition: service_healthy
 
@@ -81,8 +88,8 @@ services:
       SPRING_DATASOURCE_USERNAME: freehold
       SPRING_DATASOURCE_PASSWORD: freehold
     depends_on:
-      ministack-init:
-        condition: service_completed_successfully
+      ministack:
+        condition: service_healthy
       postgres:
         condition: service_healthy
 
@@ -101,8 +108,8 @@ services:
       SPRING_DATASOURCE_PASSWORD: freehold
       GOODS_SERVICE_URL: http://goods:8090/goods
     depends_on:
-      ministack-init:
-        condition: service_completed_successfully
+      ministack:
+        condition: service_healthy
       postgres:
         condition: service_healthy
 
@@ -138,4 +145,5 @@ services:
         condition: service_healthy
 
 volumes:
+  ministack-data:
   pgadmin-data:

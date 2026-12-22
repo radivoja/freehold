@@ -4,7 +4,129 @@ export AWS_ACCESS_KEY_ID=test
 export AWS_SECRET_ACCESS_KEY=test
 echo "=== Initializing AWS resources on MiniStack ==="
 
-AWS="aws --endpoint-url=http://ministack:4566 --region us-east-1"
+if nc -z -w 2 ministack 4566 2>/dev/null; then
+  # MiniStack is already running: update it directly
+  AWS="aws --endpoint-url=http://ministack:4566 --region us-east-1"
+  TEMP_PID=""
+else
+  # MiniStack only saves on a clean stop, so fill a temporary one and save it before the real one starts
+  AWS="aws --endpoint-url=http://localhost:4566 --region us-east-1"
+  LOG_LEVEL=WARNING python3 -m ministack &
+  TEMP_PID=$!
+  until $AWS sts get-caller-identity >/dev/null 2>&1; do
+    kill -0 $TEMP_PID
+    sleep 1
+  done
+fi
+
+finish() {
+  if [ -n "$TEMP_PID" ]; then
+    kill $TEMP_PID
+    wait $TEMP_PID || true
+    [ -f "$STATE_DIR/cognito.json" ] || { echo "ERROR: MiniStack did not save its data"; exit 1; }
+  fi
+  echo "=== MiniStack initialization complete ==="
+  exit
+}
+
+# === Every run: picks up changes to the Lambdas and permissions ===
+
+# Post-confirmation Lambda trigger (assigns group based on custom:role)
+python3 -c "import zipfile; z=zipfile.ZipFile('/tmp/post-confirmation.zip','w'); z.write('/lambda/post-confirmation/index.py','index.py'); z.close()"
+$AWS lambda delete-function --function-name freehold-post-confirmation 2>/dev/null || true
+POST_CONFIRM_ARN=$($AWS lambda create-function \
+  --function-name freehold-post-confirmation \
+  --runtime python3.11 \
+  --handler index.handler \
+  --zip-file fileb:///tmp/post-confirmation.zip \
+  --role arn:aws:iam::000000000000:role/lambda-role \
+  --environment "Variables={AWS_ENDPOINT=http://ministack:4566,AWS_REGION=us-east-1}" \
+  --query 'FunctionArn' --output text)
+echo "Deployed post-confirmation Lambda: $POST_CONFIRM_ARN"
+
+# Lambda Authorizer function
+python3 -c "import zipfile; z=zipfile.ZipFile('/tmp/authorizer.zip','w'); z.write('/lambda/authorizer/index.py','index.py'); z.close()"
+$AWS lambda delete-function --function-name freehold-authorizer 2>/dev/null || true
+LAMBDA_ARN=$($AWS lambda create-function \
+  --function-name freehold-authorizer \
+  --runtime python3.11 \
+  --handler index.handler \
+  --zip-file fileb:///tmp/authorizer.zip \
+  --role arn:aws:iam::000000000000:role/lambda-role \
+  --environment "Variables={AWS_ENDPOINT=http://ministack:4566,AWS_REGION=us-east-1,DYNAMODB_TABLE=rbac-permissions}" \
+  --query 'FunctionArn' --output text)
+echo "Deployed Lambda Authorizer: $LAMBDA_ARN"
+
+# DynamoDB Tables (idempotent)
+$AWS dynamodb create-table --table-name audit-log \
+  --attribute-definitions AttributeName=pk,AttributeType=S AttributeName=sk,AttributeType=S \
+  --key-schema AttributeName=pk,KeyType=HASH AttributeName=sk,KeyType=RANGE \
+  --billing-mode PAY_PER_REQUEST 2>/dev/null || echo "audit-log table already exists"
+
+$AWS dynamodb create-table --table-name rbac-permissions \
+  --attribute-definitions AttributeName=group_name,AttributeType=S \
+  --key-schema AttributeName=group_name,KeyType=HASH \
+  --billing-mode PAY_PER_REQUEST 2>/dev/null || echo "rbac-permissions table already exists"
+
+# Seed RBAC permission rows
+$AWS dynamodb put-item --table-name rbac-permissions --item '{
+  "group_name": {"S": "LANDOWNER"},
+  "routes": {"L": [
+    {"S": "GET /goods/*"},
+    {"S": "PUT /goods/*"},
+    {"S": "POST /goods/*"},
+    {"S": "DELETE /goods/*"},
+    {"S": "GET /marketplace/*"},
+    {"S": "GET /order/*"}
+  ]}
+}'
+$AWS dynamodb put-item --table-name rbac-permissions --item '{
+  "group_name": {"S": "CUSTOMER"},
+  "routes": {"L": [
+    {"S": "GET /goods/*"},
+    {"S": "GET /marketplace/*"},
+    {"S": "POST /order/*"},
+    {"S": "GET /order/*"},
+    {"S": "PATCH /order/*"},
+    {"S": "DELETE /order/*"}
+  ]}
+}'
+$AWS dynamodb put-item --table-name rbac-permissions --item '{
+  "group_name": {"S": "ADMIN"},
+  "routes": {"L": [
+    {"S": "*"}
+  ]}
+}'
+echo "DynamoDB ready (audit-log + rbac-permissions seeded)"
+
+# S3 Buckets (idempotent)
+$AWS s3 mb s3://freehold-invoices 2>/dev/null || echo "freehold-invoices bucket already exists"
+$AWS s3 mb s3://freehold-spa 2>/dev/null || echo "freehold-spa bucket already exists"
+
+# SPA bucket: website hosting + public read
+$AWS s3 website s3://freehold-spa --index-document index.html --error-document index.html
+$AWS s3api put-bucket-policy --bucket freehold-spa --policy '{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Sid": "PublicRead",
+    "Effect": "Allow",
+    "Principal": "*",
+    "Action": "s3:GetObject",
+    "Resource": "arn:aws:s3:::freehold-spa/*"
+  }]
+}'
+echo "S3 ready"
+
+# === First run only: goods and orders in Postgres refer to these user IDs, so they must not change ===
+# Edits below take effect only after starting over with: docker compose down -v
+if [ -f /init/cognito-config.env ]; then
+  . /init/cognito-config.env
+  if $AWS cognito-idp describe-user-pool --user-pool-id "${COGNITO_USER_POOL_ID:-none}" >/dev/null 2>&1 &&
+     $AWS apigatewayv2 get-stage --api-id "${API_GATEWAY_ID:-none}" --stage-name prod >/dev/null 2>&1; then
+    echo "Keeping the existing users and API"
+    finish
+  fi
+fi
 
 # Cognito User Pool
 POOL_ID=$($AWS cognito-idp create-user-pool \
@@ -40,30 +162,18 @@ $AWS cognito-idp create-group --user-pool-id $POOL_ID --group-name CUSTOMER
 $AWS cognito-idp create-group --user-pool-id $POOL_ID --group-name ADMIN
 echo "Created Cognito Groups: LANDOWNER, CUSTOMER, ADMIN"
 
-# Post-confirmation Lambda trigger (assigns group based on custom:role)
-python3 -c "import zipfile; z=zipfile.ZipFile('/tmp/post-confirmation.zip','w'); z.write('/lambda/post-confirmation/index.py','index.py'); z.close()"
-$AWS lambda delete-function --function-name freehold-post-confirmation 2>/dev/null || true
-POST_CONFIRM_ARN=$($AWS lambda create-function \
-  --function-name freehold-post-confirmation \
-  --runtime python3.11 \
-  --handler index.handler \
-  --zip-file fileb:///tmp/post-confirmation.zip \
-  --role arn:aws:iam::000000000000:role/lambda-role \
-  --environment "Variables={AWS_ENDPOINT=http://ministack:4566,AWS_REGION=us-east-1}" \
-  --query 'FunctionArn' --output text)
-echo "Deployed post-confirmation Lambda: $POST_CONFIRM_ARN"
-
 # Attach Lambda trigger to Cognito User Pool
 $AWS cognito-idp update-user-pool \
   --user-pool-id $POOL_ID \
   --lambda-config "PostConfirmation=$POST_CONFIRM_ARN"
 echo "Attached post-confirmation trigger to User Pool"
 
-# DynamoDB freehold-users table (must exist before seeding users)
+# DynamoDB freehold-users table (must exist before seeding users; old rows belong to an old pool)
+$AWS dynamodb delete-table --table-name freehold-users >/dev/null 2>&1 || true
 $AWS dynamodb create-table --table-name freehold-users \
   --attribute-definitions AttributeName=userId,AttributeType=S \
   --key-schema AttributeName=userId,KeyType=HASH \
-  --billing-mode PAY_PER_REQUEST 2>/dev/null || echo "freehold-users table already exists"
+  --billing-mode PAY_PER_REQUEST
 
 # Test users — create in Cognito, assign group, fetch sub, seed DynamoDB
 LANDOWNER_IDS=""
@@ -111,66 +221,6 @@ done
 echo "SEED_LANDOWNER_IDS=$LANDOWNER_IDS" >> /init/cognito-config.env
 echo "Created test users and seeded freehold-users table (password: 111111)"
 
-# DynamoDB Tables (idempotent)
-$AWS dynamodb create-table --table-name audit-log \
-  --attribute-definitions AttributeName=pk,AttributeType=S AttributeName=sk,AttributeType=S \
-  --key-schema AttributeName=pk,KeyType=HASH AttributeName=sk,KeyType=RANGE \
-  --billing-mode PAY_PER_REQUEST 2>/dev/null || echo "audit-log table already exists"
-
-$AWS dynamodb create-table --table-name rbac-permissions \
-  --attribute-definitions AttributeName=group_name,AttributeType=S \
-  --key-schema AttributeName=group_name,KeyType=HASH \
-  --billing-mode PAY_PER_REQUEST 2>/dev/null || echo "rbac-permissions table already exists"
-
-# Seed RBAC permission rows
-$AWS dynamodb put-item --table-name rbac-permissions --item '{
-  "group_name": {"S": "LANDOWNER"},
-  "routes": {"L": [
-    {"S": "GET /goods/*"},
-    {"S": "PUT /goods/*"},
-    {"S": "POST /goods/*"},
-    {"S": "DELETE /goods/*"},
-    {"S": "GET /marketplace/*"},
-    {"S": "GET /order/*"}
-  ]}
-}'
-$AWS dynamodb put-item --table-name rbac-permissions --item '{
-  "group_name": {"S": "CUSTOMER"},
-  "routes": {"L": [
-    {"S": "GET /goods/*"},
-    {"S": "GET /marketplace/*"},
-    {"S": "POST /order/*"},
-    {"S": "GET /order/*"},
-    {"S": "PATCH /order/*"},
-    {"S": "DELETE /order/*"}
-  ]}
-}'
-$AWS dynamodb put-item --table-name rbac-permissions --item '{
-  "group_name": {"S": "ADMIN"},
-  "routes": {"L": [
-    {"S": "*"}
-  ]}
-}'
-echo "DynamoDB ready (freehold-users + audit-log + rbac-permissions seeded)"
-
-# S3 Buckets (idempotent)
-$AWS s3 mb s3://freehold-invoices 2>/dev/null || echo "freehold-invoices bucket already exists"
-$AWS s3 mb s3://freehold-spa 2>/dev/null || echo "freehold-spa bucket already exists"
-
-# SPA bucket: website hosting + public read
-$AWS s3 website s3://freehold-spa --index-document index.html --error-document index.html
-$AWS s3api put-bucket-policy --bucket freehold-spa --policy '{
-  "Version": "2012-10-17",
-  "Statement": [{
-    "Sid": "PublicRead",
-    "Effect": "Allow",
-    "Principal": "*",
-    "Action": "s3:GetObject",
-    "Resource": "arn:aws:s3:::freehold-spa/*"
-  }]
-}'
-echo "S3 ready"
-
 # API Gateway v2 (HTTP API)
 API_ID=$($AWS apigatewayv2 create-api \
   --name freehold-api \
@@ -208,19 +258,6 @@ ORDER_INT=$($AWS apigatewayv2 create-integration \
   --payload-format-version 1.0 \
   --query 'IntegrationId' --output text)
 echo "Created Order integration: $ORDER_INT"
-
-# Lambda Authorizer function
-python3 -c "import zipfile; z=zipfile.ZipFile('/tmp/authorizer.zip','w'); z.write('/lambda/authorizer/index.py','index.py'); z.close()"
-$AWS lambda delete-function --function-name freehold-authorizer 2>/dev/null || true
-LAMBDA_ARN=$($AWS lambda create-function \
-  --function-name freehold-authorizer \
-  --runtime python3.11 \
-  --handler index.handler \
-  --zip-file fileb:///tmp/authorizer.zip \
-  --role arn:aws:iam::000000000000:role/lambda-role \
-  --environment "Variables={AWS_ENDPOINT=http://ministack:4566,AWS_REGION=us-east-1,DYNAMODB_TABLE=rbac-permissions}" \
-  --query 'FunctionArn' --output text)
-echo "Deployed Lambda Authorizer: $LAMBDA_ARN"
 
 # Lambda Authorizer on API Gateway (replaces JWT Authorizer)
 AUTHORIZER_ID=$($AWS apigatewayv2 create-authorizer \
@@ -281,4 +318,4 @@ $AWS apigatewayv2 create-stage \
   --auto-deploy
 echo "Deployed API Gateway to prod stage"
 
-echo "=== MiniStack initialization complete ==="
+finish
