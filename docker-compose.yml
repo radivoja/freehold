@@ -1,7 +1,7 @@
 services:
 
   ministack:
-    image: ministackorg/ministack
+    image: ministackorg/ministack:1.6.3
     ports:
       - "4566:4566"
       - "4510:4510"
@@ -23,7 +23,7 @@ services:
       start_period: 10s
 
   ministack-init:
-    image: ministackorg/ministack
+    image: ministackorg/ministack:1.6.3
     environment:
       AWS_ACCESS_KEY_ID: test
       AWS_SECRET_ACCESS_KEY: test

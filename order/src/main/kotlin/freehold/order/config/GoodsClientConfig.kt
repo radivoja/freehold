@@ -17,7 +17,7 @@ class GoodsClientConfig {
             .defaultHeader("X-Service-Secret", secret)
             // pass the user's login on to goods
             .requestInterceptor { request, body, execution ->
-                val jwt = SecurityContextHolder.getContext().authentication.principal as Jwt
+                val jwt = SecurityContextHolder.getContext().authentication!!.principal as Jwt
                 request.headers.setBearerAuth(jwt.tokenValue)
                 execution.execute(request, body)
             }

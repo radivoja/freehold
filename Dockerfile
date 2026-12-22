@@ -1,6 +1,6 @@
 # ---- Build stage ----
-# Uses Maven + JDK 17 to compile. No local Java or Maven needed.
-FROM maven:3.9-eclipse-temurin-17 AS build
+# Uses Maven + JDK 21 to compile. No local Java or Maven needed.
+FROM maven:3.9-eclipse-temurin-21 AS build
 
 ARG SERVICE
 WORKDIR /build
@@ -14,7 +14,7 @@ RUN mvn -DskipTests -q package && \
 
 # ---- Runtime stage ----
 # Smaller image with just the JRE, no compiler or Maven.
-FROM eclipse-temurin:17-jre
+FROM eclipse-temurin:21-jre
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends curl && \

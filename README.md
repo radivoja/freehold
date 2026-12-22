@@ -43,7 +43,7 @@ The Lambda Authorizer validates JWT signatures, reads `cognito:groups` from the 
 
 ## Tech Stack
 
-**Backend:** Spring Boot 3.2.3, Kotlin 1.9.22, Python 3.11, FastAPI
+**Backend:** Spring Boot 4.2.1, Kotlin 2.4.21, Python 3.11, FastAPI
 
 **Frontend:** React 18, Vite 5, React Router 6
 
