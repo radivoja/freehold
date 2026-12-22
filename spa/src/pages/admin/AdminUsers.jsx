@@ -23,21 +23,19 @@ export default function AdminUsers() {
             <tr>
               <th>Email</th>
               <th>Role</th>
-              <th>Status</th>
               <th>Created</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={4} className="center">Loading...</td></tr>
+              <tr><td colSpan={3} className="center">Loading...</td></tr>
             ) : users.length === 0 ? (
-              <tr><td colSpan={4} className="center">No users</td></tr>
+              <tr><td colSpan={3} className="center">No users</td></tr>
             ) : (
               users.map(u => (
                 <tr key={u.sub}>
                   <td>{u.email}</td>
                   <td><span className="tag">{u.role || '—'}</span></td>
-                  <td><span className={`status status-${u.status?.toLowerCase()}`}>{u.status}</span></td>
                   <td className="muted">{u.createdAt ? new Date(u.createdAt).toLocaleString() : '—'}</td>
                 </tr>
               ))

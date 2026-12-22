@@ -4,15 +4,19 @@ import freehold.marketplace.api.MarketplaceListingDto;
 import freehold.marketplace.domain.Goods;
 import freehold.marketplace.domain.GoodsRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
-import software.amazon.awssdk.services.cognitoidentityprovider.CognitoIdentityProviderClient;
-import software.amazon.awssdk.services.cognitoidentityprovider.model.ListUsersRequest;
-import software.amazon.awssdk.services.cognitoidentityprovider.model.UserType;
+import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
+import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
+import software.amazon.awssdk.services.dynamodb.model.BatchGetItemRequest;
+import software.amazon.awssdk.services.dynamodb.model.BatchGetItemResponse;
+import software.amazon.awssdk.services.dynamodb.model.KeysAndAttributes;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -23,10 +27,10 @@ import java.util.stream.Collectors;
 public class MarketplaceService {
 
     private final GoodsRepository goodsRepository;
-    private final CognitoIdentityProviderClient cognitoClient;
+    private final DynamoDbClient dynamoDbClient;
 
-    @org.springframework.beans.factory.annotation.Value("${cognito.user-pool-id:}")
-    private String userPoolId;
+    @Value("${dynamodb.users-table:freehold-users}")
+    private String usersTable;
 
     public Page<MarketplaceListingDto> search(String search, int page, int size, String sort, String direction) {
         Sort.Direction dir = "asc".equalsIgnoreCase(direction) ? Sort.Direction.ASC : Sort.Direction.DESC;
@@ -58,42 +62,26 @@ public class MarketplaceService {
     }
 
     private Map<UUID, String> lookupSellerNames(Set<UUID> ownerIds) {
-        if (ownerIds.isEmpty() || userPoolId == null || userPoolId.isBlank()) {
+        if (ownerIds.isEmpty()) {
             return Map.of();
         }
         try {
-            ListUsersRequest request = ListUsersRequest.builder()
-                    .userPoolId(userPoolId)
-                    .build();
-            return cognitoClient.listUsers(request).users().stream()
-                    .filter(u -> {
-                        String sub = u.attributes().stream()
-                                .filter(a -> a.name().equals("sub"))
-                                .map(a -> a.value())
-                                .findFirst().orElse("");
-                        return ownerIds.contains(safeUuid(sub));
-                    })
+            List<Map<String, AttributeValue>> keys = ownerIds.stream()
+                    .map(id -> Map.of("userId", AttributeValue.fromS(id.toString())))
+                    .collect(Collectors.toList());
+
+            BatchGetItemResponse response = dynamoDbClient.batchGetItem(BatchGetItemRequest.builder()
+                    .requestItems(Map.of(usersTable, KeysAndAttributes.builder().keys(keys).build()))
+                    .build());
+
+            return response.responses().getOrDefault(usersTable, List.of()).stream()
                     .collect(Collectors.toMap(
-                            u -> safeUuid(u.attributes().stream()
-                                    .filter(a -> a.name().equals("sub"))
-                                    .map(a -> a.value())
-                                    .findFirst().orElse("")),
-                            u -> u.attributes().stream()
-                                    .filter(a -> a.name().equals("email"))
-                                    .map(a -> a.value())
-                                    .findFirst().orElse(u.username()),
+                            item -> UUID.fromString(item.get("userId").s()),
+                            item -> item.containsKey("displayName") ? item.get("displayName").s() : item.get("email").s(),
                             (a, b) -> a
                     ));
         } catch (Exception e) {
             return Map.of();
-        }
-    }
-
-    private UUID safeUuid(String value) {
-        try {
-            return UUID.fromString(value);
-        } catch (Exception e) {
-            return new UUID(0, 0);
         }
     }
 }

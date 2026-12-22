@@ -64,7 +64,7 @@
 
 		<dependency>
 			<groupId>software.amazon.awssdk</groupId>
-			<artifactId>cognitoidentityprovider</artifactId>
+			<artifactId>dynamodb</artifactId>
 		</dependency>
 
 	</dependencies>

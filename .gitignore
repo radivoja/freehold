@@ -23,6 +23,12 @@
 hs_err_pid*
 replay_pid*
 
+# Maven build output
+target/
+
+# Node
+node_modules/
+
 
 ### IntelliJ IDEA ###
 .idea

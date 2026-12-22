@@ -3,36 +3,26 @@ package freehold.order.service
 import freehold.order.api.AdminUserResponse
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
-import software.amazon.awssdk.services.cognitoidentityprovider.CognitoIdentityProviderClient
-import software.amazon.awssdk.services.cognitoidentityprovider.model.AdminListGroupsForUserRequest
-import software.amazon.awssdk.services.cognitoidentityprovider.model.ListUsersRequest
+import software.amazon.awssdk.services.dynamodb.DynamoDbClient
+import software.amazon.awssdk.services.dynamodb.model.ScanRequest
 
 @Service
 class AdminService(
-    private val cognitoClient: CognitoIdentityProviderClient,
-    @Value("\${cognito.user-pool-id:}") private val userPoolId: String
+    private val dynamoDbClient: DynamoDbClient,
+    @Value("\${dynamodb.users-table:freehold-users}") private val usersTable: String
 ) {
 
     fun listUsers(): List<AdminUserResponse> {
-        val response = cognitoClient.listUsers(
-            ListUsersRequest.builder().userPoolId(userPoolId).build()
+        val response = dynamoDbClient.scan(
+            ScanRequest.builder().tableName(usersTable).build()
         )
 
-        return response.users().map { user ->
-            val attrs = user.attributes().associate { it.name() to it.value() }
-            val groups = cognitoClient.adminListGroupsForUser(
-                AdminListGroupsForUserRequest.builder()
-                    .userPoolId(userPoolId)
-                    .username(user.username())
-                    .build()
-            ).groups().map { it.groupName() }
-
+        return response.items().map { item ->
             AdminUserResponse(
-                sub = attrs["sub"] ?: "",
-                email = attrs["email"] ?: user.username(),
-                role = groups.firstOrNull(),
-                status = user.userStatusAsString(),
-                createdAt = user.userCreateDate()
+                sub = item["userId"]?.s() ?: "",
+                email = item["email"]?.s() ?: "",
+                role = item["role"]?.s(),
+                createdAt = item["createdAt"]?.s()
             )
         }
     }

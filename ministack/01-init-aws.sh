@@ -59,8 +59,20 @@ $AWS cognito-idp update-user-pool \
   --lambda-config "PostConfirmation=$POST_CONFIRM_ARN"
 echo "Attached post-confirmation trigger to User Pool"
 
-# Test users
-for USER_EMAIL in landowner@freehold.com landowner2@freehold.com landowner3@freehold.com customer@freehold.com customer2@freehold.com customer3@freehold.com admin@freehold.com; do
+# DynamoDB freehold-users table (must exist before seeding users)
+$AWS dynamodb create-table --table-name freehold-users \
+  --attribute-definitions AttributeName=userId,AttributeType=S \
+  --key-schema AttributeName=userId,KeyType=HASH \
+  --billing-mode PAY_PER_REQUEST 2>/dev/null || echo "freehold-users table already exists"
+
+# Test users — create in Cognito, assign group, fetch sub, seed DynamoDB
+LANDOWNER_IDS=""
+CREATED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+for USER_ENTRY in landowner@freehold.com:LANDOWNER landowner2@freehold.com:LANDOWNER landowner3@freehold.com:LANDOWNER customer@freehold.com:CUSTOMER customer2@freehold.com:CUSTOMER customer3@freehold.com:CUSTOMER admin@freehold.com:ADMIN; do
+  USER_EMAIL="${USER_ENTRY%%:*}"
+  USER_ROLE="${USER_ENTRY##*:}"
+
   $AWS cognito-idp admin-create-user \
     --user-pool-id $POOL_ID \
     --username "$USER_EMAIL" \
@@ -73,29 +85,31 @@ for USER_EMAIL in landowner@freehold.com landowner2@freehold.com landowner3@free
     --username "$USER_EMAIL" \
     --password '111111' \
     --permanent
-done
 
-# Assign users to groups
-$AWS cognito-idp admin-add-user-to-group --user-pool-id $POOL_ID --username landowner@freehold.com --group-name LANDOWNER
-$AWS cognito-idp admin-add-user-to-group --user-pool-id $POOL_ID --username landowner2@freehold.com --group-name LANDOWNER
-$AWS cognito-idp admin-add-user-to-group --user-pool-id $POOL_ID --username landowner3@freehold.com --group-name LANDOWNER
-$AWS cognito-idp admin-add-user-to-group --user-pool-id $POOL_ID --username customer@freehold.com --group-name CUSTOMER
-$AWS cognito-idp admin-add-user-to-group --user-pool-id $POOL_ID --username customer2@freehold.com --group-name CUSTOMER
-$AWS cognito-idp admin-add-user-to-group --user-pool-id $POOL_ID --username customer3@freehold.com --group-name CUSTOMER
-$AWS cognito-idp admin-add-user-to-group --user-pool-id $POOL_ID --username admin@freehold.com --group-name ADMIN
-echo "Created test users (password: 111111): landowner/landowner2/landowner3/customer/customer2/customer3/admin @freehold.com"
+  $AWS cognito-idp admin-add-user-to-group \
+    --user-pool-id $POOL_ID \
+    --username "$USER_EMAIL" \
+    --group-name "$USER_ROLE"
 
-# Hand the landowner IDs (Cognito sub) to the goods seeder so seeded goods belong to real users
-LANDOWNER_IDS=""
-for USER_EMAIL in landowner@freehold.com landowner2@freehold.com landowner3@freehold.com; do
   USER_SUB=$($AWS cognito-idp admin-get-user \
     --user-pool-id $POOL_ID \
     --username "$USER_EMAIL" \
     --query "UserAttributes[?Name=='sub'].Value | [0]" --output text)
-  LANDOWNER_IDS="${LANDOWNER_IDS:+$LANDOWNER_IDS,}$USER_SUB"
+
+  $AWS dynamodb put-item --table-name freehold-users --item "{
+    \"userId\": {\"S\": \"$USER_SUB\"},
+    \"email\": {\"S\": \"$USER_EMAIL\"},
+    \"displayName\": {\"S\": \"$USER_EMAIL\"},
+    \"role\": {\"S\": \"$USER_ROLE\"},
+    \"createdAt\": {\"S\": \"$CREATED_AT\"}
+  }"
+
+  if [ "$USER_ROLE" = "LANDOWNER" ]; then
+    LANDOWNER_IDS="${LANDOWNER_IDS:+$LANDOWNER_IDS,}$USER_SUB"
+  fi
 done
 echo "SEED_LANDOWNER_IDS=$LANDOWNER_IDS" >> /init/cognito-config.env
-echo "Wrote landowner IDs for seeding: $LANDOWNER_IDS"
+echo "Created test users and seeded freehold-users table (password: 111111)"
 
 # DynamoDB Tables (idempotent)
 $AWS dynamodb create-table --table-name audit-log \
@@ -137,7 +151,7 @@ $AWS dynamodb put-item --table-name rbac-permissions --item '{
     {"S": "*"}
   ]}
 }'
-echo "DynamoDB ready (audit-log + rbac-permissions seeded)"
+echo "DynamoDB ready (freehold-users + audit-log + rbac-permissions seeded)"
 
 # S3 Buckets (idempotent)
 $AWS s3 mb s3://freehold-invoices 2>/dev/null || echo "freehold-invoices bucket already exists"

@@ -6,18 +6,18 @@ import org.springframework.context.annotation.Configuration
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider
 import software.amazon.awssdk.regions.Region
-import software.amazon.awssdk.services.cognitoidentityprovider.CognitoIdentityProviderClient
+import software.amazon.awssdk.services.dynamodb.DynamoDbClient
 import java.net.URI
 
 @Configuration
-class CognitoClientConfig {
+class DynamoDbClientConfig {
 
     @Bean
-    fun cognitoClient(
-        @Value("\${cognito.endpoint:}") endpoint: String,
-        @Value("\${cognito.region:us-east-1}") region: String
-    ): CognitoIdentityProviderClient {
-        val builder = CognitoIdentityProviderClient.builder()
+    fun dynamoDbClient(
+        @Value("\${aws.endpoint:}") endpoint: String,
+        @Value("\${aws.region:us-east-1}") region: String
+    ): DynamoDbClient {
+        val builder = DynamoDbClient.builder()
             .region(Region.of(region))
 
         if (endpoint.isNotBlank()) {
