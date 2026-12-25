@@ -8,6 +8,7 @@ export default function AdminLayout() {
         <NavLink to="/admin/orders" className={({ isActive }) => isActive ? 'admin-tab active' : 'admin-tab'}>Orders</NavLink>
         <NavLink to="/admin/goods" className={({ isActive }) => isActive ? 'admin-tab active' : 'admin-tab'}>Goods</NavLink>
         <NavLink to="/admin/users" className={({ isActive }) => isActive ? 'admin-tab active' : 'admin-tab'}>Users</NavLink>
+        <NavLink to="/admin/purchases" className={({ isActive }) => isActive ? 'admin-tab active' : 'admin-tab'}>Purchases</NavLink>
       </div>
       <Outlet />
     </div>

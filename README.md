@@ -1,6 +1,6 @@
 # Freehold
 
-Serbian artisan food & spirits marketplace built with microservices architecture, running locally with Docker Compose and MiniStack (AWS emulation).
+Landowner-to-customer goods marketplace built with microservices architecture, running locally with Docker Compose and MiniStack (AWS emulation).
 
 ## Architecture
 
@@ -21,10 +21,17 @@ Serbian artisan food & spirits marketplace built with microservices architecture
                    |                          |
             freehold_goods              freehold_order
              (PostgreSQL)                (PostgreSQL)
+
+                   Order ----> SQS ----> Goods
+                             (buy events)
+                                          |
+                                     DynamoDB
+                                    (buy-events)
 ```
 
 - **nginx** serves the web app and passes `/api` calls on to API Gateway, which sends them to the right service.
-- **Order** calls Goods directly to get the current price and seller, and to reserve or return stock.
+- **Order** calls Goods directly to get the current price and seller, and to reserve or return stock. After a successful order, it publishes buy events to SQS.
+- **Goods** consumes buy events from SQS and stores them in DynamoDB for the Sales page and admin overview.
 - **Marketplace** reads the same database as Goods and shows only what is up for sale. Seller names come from DynamoDB.
 
 ## Services
@@ -48,7 +55,8 @@ Serbian artisan food & spirits marketplace built with microservices architecture
 - Cognito (users, one group per role)
 - API Gateway v2 (routing to the services)
 - Lambda, Python 3.11 (authorizer, role assignment after sign-up)
-- DynamoDB (`rbac-permissions` for roles, `freehold-users` for user data)
+- SQS (`order-events` queue for buy events)
+- DynamoDB (`rbac-permissions` for roles, `freehold-users` for user data, `buy-events` for purchase history)
 
 **Infrastructure:** Docker Compose, nginx, Maven
 
@@ -152,6 +160,8 @@ Paths are the same through the gateway (`http://localhost:3000/api/...`) and dir
 | PUT | /goods/{id}/sell/{amount} | Owner | Put on sale |
 | PUT | /goods/{id}/produce/{amount} | Owner | Add to storage |
 | PUT | /goods/{id}/supply/{amount} | Owner | Take from storage |
+| GET | /goods/events/{landownerId} | LANDOWNER | List buy events for a landowner |
+| GET | /goods/events?date=YYYY-MM-DD | ADMIN | List all buy events for a date |
 | POST | /goods/reserve | Order service | Reserve stock for an order |
 | POST | /goods/restore | Order service | Return stock of a cancelled order |
 
@@ -183,15 +193,14 @@ Paths are the same through the gateway (`http://localhost:3000/api/...`) and dir
 
 ## Role-Based Views
 
-**LANDOWNER** — Own goods (create, delete, put on sale), marketplace, incoming orders with their goods
+**LANDOWNER** — Own goods (create, delete, put on sale), marketplace, incoming orders with their goods, sales page (purchase events)
 
 **CUSTOMER** — Marketplace, cart, own orders (place and cancel)
 
-**ADMIN** — All goods and orders, marketplace, read-only admin panel (orders, goods, users)
+**ADMIN** — All goods and orders, marketplace, admin panel (orders, goods, users, purchases by date)
 
 ## Not Built Yet
 
-- Messages between services (SQS) and notifications
 - Landowners confirming and shipping their orders
 - Editing goods in the web app (the API can do it)
 - Saving newly registered users in `freehold-users`, so they are missing from the admin's user list

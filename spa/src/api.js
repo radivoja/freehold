@@ -63,4 +63,5 @@ export const orderApi = {
 
 export const adminApi = {
   getUsers: () => request('/order/admin/users'),
+  getEventsByDate: (date) => request(`/goods/events?date=${date}`),
 }

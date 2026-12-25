@@ -100,8 +100,20 @@ $AWS dynamodb put-item --table-name rbac-permissions --item '{
 echo "DynamoDB ready (audit-log + rbac-permissions seeded)"
 
 $AWS dynamodb create-table --table-name buy-events \
-  --attribute-definitions AttributeName=landownerId,AttributeType=S AttributeName=eventId,AttributeType=S \
+  --attribute-definitions \
+    AttributeName=landownerId,AttributeType=S \
+    AttributeName=eventId,AttributeType=S \
+    AttributeName=eventDate,AttributeType=S \
+    AttributeName=createdAt,AttributeType=S \
   --key-schema AttributeName=landownerId,KeyType=HASH AttributeName=eventId,KeyType=RANGE \
+  --global-secondary-indexes '[{
+    "IndexName": "by-date",
+    "KeySchema": [
+      {"AttributeName": "eventDate", "KeyType": "HASH"},
+      {"AttributeName": "createdAt", "KeyType": "RANGE"}
+    ],
+    "Projection": {"ProjectionType": "ALL"}
+  }]' \
   --billing-mode PAY_PER_REQUEST 2>/dev/null || echo "buy-events table already exists"
 
 # SQS

@@ -11,6 +11,7 @@ import AdminLayout from './pages/admin/AdminLayout'
 import AdminOrders from './pages/admin/AdminOrders'
 import AdminGoods from './pages/admin/AdminGoods'
 import AdminUsers from './pages/admin/AdminUsers'
+import AdminPurchases from './pages/admin/AdminPurchases'
 
 import Login from './pages/Login'
 import Register from './pages/Register'
@@ -63,6 +64,7 @@ export default function App() {
             <Route path="orders" element={<AdminOrders />} />
             <Route path="goods" element={<AdminGoods />} />
             <Route path="users" element={<AdminUsers />} />
+            <Route path="purchases" element={<AdminPurchases />} />
           </Route>
 
           <Route path="/login" element={<Navigate to="/" replace />} />

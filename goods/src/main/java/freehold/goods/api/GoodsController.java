@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -83,6 +84,13 @@ public class GoodsController {
     @GetMapping("/events/{landownerId}")
     public ResponseEntity<List<BuyEvent>> getEvents(@PathVariable String landownerId) {
         return new ResponseEntity<>(buyEventRepository.findByLandownerId(landownerId), HttpStatus.OK);
+    }
+
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping("/events")
+    public ResponseEntity<List<BuyEvent>> getEventsByDate(@RequestParam String date) {
+        return new ResponseEntity<>(buyEventRepository.findByDate(date), HttpStatus.OK);
     }
 
     @PutMapping("/{id}/sell/{amount}")
