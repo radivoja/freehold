@@ -2,6 +2,8 @@ package freehold.goods.api;
 
 import freehold.goods.api.ReserveRequest;
 import freehold.goods.api.ReserveResponse;
+import freehold.goods.event.BuyEvent;
+import freehold.goods.event.BuyEventRepository;
 import freehold.goods.service.GoodsService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -20,6 +22,7 @@ import java.util.UUID;
 @RequestMapping
 public class GoodsController {
     private final GoodsService goodsService;
+    private final BuyEventRepository buyEventRepository;
 
     @GetMapping("/{id}")
     public ResponseEntity<GoodsDto> getGoods(@PathVariable UUID id) {
@@ -27,42 +30,30 @@ public class GoodsController {
     }
 
     @GetMapping
-    public ResponseEntity<Page<GoodsDto>> getAllGoods(
-            @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size,
-            @RequestParam(defaultValue = "createdAt") String sort,
-            @RequestParam(defaultValue = "desc") String direction,
-            @RequestParam(required = false) String search) {
+    public ResponseEntity<Page<GoodsDto>> getAllGoods(@AuthenticationPrincipal Jwt jwt, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size, @RequestParam(defaultValue = "createdAt") String sort, @RequestParam(defaultValue = "desc") String direction, @RequestParam(required = false) String search) {
         if (hasRole(jwt, "ADMIN")) {
             return new ResponseEntity<>(goodsService.searchAll(search, page, size, sort, direction), HttpStatus.OK);
         }
+
         UUID ownerId = UUID.fromString(jwt.getSubject());
         return new ResponseEntity<>(goodsService.searchByOwner(ownerId, search, page, size, sort, direction), HttpStatus.OK);
     }
 
     @PostMapping
-    public ResponseEntity<GoodsDto> createGoods(
-            @RequestBody CreateGoodsRequest request,
-            @AuthenticationPrincipal Jwt jwt) {
+    public ResponseEntity<GoodsDto> createGoods(@RequestBody CreateGoodsRequest request, @AuthenticationPrincipal Jwt jwt) {
         UUID ownerId = UUID.fromString(jwt.getSubject());
         GoodsDto created = goodsService.createGoods(request, ownerId);
         return new ResponseEntity<>(created, HttpStatus.CREATED);
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<GoodsDto> updateGoods(
-            @PathVariable UUID id,
-            @RequestBody CreateGoodsRequest request,
-            @AuthenticationPrincipal Jwt jwt) {
+    public ResponseEntity<GoodsDto> updateGoods(@PathVariable UUID id, @RequestBody CreateGoodsRequest request, @AuthenticationPrincipal Jwt jwt) {
         GoodsDto updated = goodsService.updateGoods(id, request, jwt.getSubject(), hasRole(jwt, "ADMIN"));
         return new ResponseEntity<>(updated, HttpStatus.OK);
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteGoods(
-            @PathVariable UUID id,
-            @AuthenticationPrincipal Jwt jwt) {
+    public ResponseEntity<Void> deleteGoods(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
         goodsService.deleteGoods(id, jwt.getSubject(), hasRole(jwt, "ADMIN"));
         return new ResponseEntity<>(HttpStatus.NO_CONTENT);
     }
@@ -80,10 +71,7 @@ public class GoodsController {
     }
 
     @PutMapping("/{id}/produce/{amount}")
-    public ResponseEntity<String> produce(
-            @PathVariable UUID id,
-            @PathVariable int amount,
-            @AuthenticationPrincipal Jwt jwt) {
+    public ResponseEntity<String> produce(@PathVariable UUID id, @PathVariable int amount, @AuthenticationPrincipal Jwt jwt) {
         if (amount > 0) {
             goodsService.produce(id, amount, jwt.getSubject(), hasRole(jwt, "ADMIN"));
             return new ResponseEntity<>("Quantity has been changed by: " + amount, HttpStatus.OK);
@@ -92,20 +80,19 @@ public class GoodsController {
         }
     }
 
+    @GetMapping("/events/{landownerId}")
+    public ResponseEntity<List<BuyEvent>> getEvents(@PathVariable String landownerId) {
+        return new ResponseEntity<>(buyEventRepository.findByLandownerId(landownerId), HttpStatus.OK);
+    }
+
     @PutMapping("/{id}/sell/{amount}")
-    public ResponseEntity<GoodsDto> sell(
-            @PathVariable UUID id,
-            @PathVariable int amount,
-            @AuthenticationPrincipal Jwt jwt) {
+    public ResponseEntity<GoodsDto> sell(@PathVariable UUID id, @PathVariable int amount, @AuthenticationPrincipal Jwt jwt) {
         GoodsDto result = goodsService.sell(id, amount, jwt.getSubject(), hasRole(jwt, "ADMIN"));
         return new ResponseEntity<>(result, HttpStatus.OK);
     }
 
     @PutMapping("/{id}/supply/{amount}")
-    public ResponseEntity<Optional<GoodsDto>> supply(
-            @PathVariable UUID id,
-            @PathVariable int amount,
-            @AuthenticationPrincipal Jwt jwt) {
+    public ResponseEntity<Optional<GoodsDto>> supply(@PathVariable UUID id, @PathVariable int amount, @AuthenticationPrincipal Jwt jwt) {
         Optional<GoodsDto> goodsDto = goodsService.supply(id, amount, jwt.getSubject(), hasRole(jwt, "ADMIN"));
         if (goodsDto.isPresent()) {
             return new ResponseEntity<>(goodsDto, HttpStatus.OK);

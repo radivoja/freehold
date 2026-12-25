@@ -7,6 +7,7 @@ import freehold.order.domain.Order
 import freehold.order.domain.OrderItem
 import freehold.order.domain.OrderRepository
 import freehold.order.domain.OrderStatus
+import freehold.order.event.BuyEventProducer
 import org.slf4j.LoggerFactory
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageRequest
@@ -21,31 +22,42 @@ import java.time.LocalDateTime
 import java.util.UUID
 
 // what an order needs from goods, all null when the goods do not exist
-data class GoodsInfo(val name: String?, val ownerId: UUID?, val price: BigDecimal?)
+data class GoodsInfo(
+    val name: String?,
+    val ownerId: UUID?,
+    val price: BigDecimal?
+)
 
 @Service
 class OrderService(
     private val orderRepository: OrderRepository,
-    private val goodsRestClient: RestClient
-) {
+    private val goodsRestClient: RestClient,
+    private val buyEventProducer: BuyEventProducer
+)
+
+{
     private val log = LoggerFactory.getLogger(OrderService::class.java)
 
-    fun createOrder(request: CreateOrderRequest): OrderResponse {
+    fun buy(request: CreateOrderRequest, customerName: String): OrderResponse {
+
         val order = Order(
             customerId = request.customerId,
             status = OrderStatus.PENDING,
-            createdAt = LocalDateTime.now()
-        )
+            createdAt = LocalDateTime.now())
 
         val items = request.items.map { item ->
             if (item.quantity < 1) {
                 throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Quantity must be at least 1")
             }
 
-            val goods = goodsRestClient.get().uri("/{id}", item.goodsId).retrieve().body(GoodsInfo::class.java)
+            val goods = goodsRestClient.get()
+                .uri("/{id}", item.goodsId)
+                .retrieve().body(GoodsInfo::class.java)
+
             if (goods?.name == null || goods.ownerId == null || goods.price == null) {
                 throw ResponseStatusException(HttpStatus.CONFLICT, "Some goods in your cart are no longer for sale")
             }
+
             // unitPrice is the price the customer saw, it can be old
             if (goods.price.compareTo(item.unitPrice) != 0) {
                 throw ResponseStatusException(HttpStatus.CONFLICT, "${goods.name} now costs ${goods.price} RSD, remove it from the cart and add it again")
@@ -62,7 +74,9 @@ class OrderService(
         }
 
         order.items = items.toMutableList()
-        order.totalPrice = items.sumOf { it.unitPrice * it.quantity.toBigDecimal() }
+        order.totalPrice = items.sumOf {
+            it.unitPrice * it.quantity.toBigDecimal()
+        }
 
         val savedOrder = orderRepository.save(order)
 
@@ -88,6 +102,8 @@ class OrderService(
             log.error("Reserve failed for order {}: {}", savedOrder.id, e.message)
             throw ResponseStatusException(HttpStatus.CONFLICT, "Stock reservation failed")
         }
+
+        buyEventProducer.publish(order, customerName)
 
         return savedOrder.toResponse()
     }

@@ -6,6 +6,7 @@ import Marketplace from './pages/Marketplace'
 import Orders from './pages/Orders'
 import Cart from './pages/Cart'
 import SellerOrders from './pages/SellerOrders'
+import Sales from './pages/Sales'
 import AdminLayout from './pages/admin/AdminLayout'
 import AdminOrders from './pages/admin/AdminOrders'
 import AdminGoods from './pages/admin/AdminGoods'
@@ -54,6 +55,7 @@ export default function App() {
           <Route path="/marketplace" element={<Marketplace />} />
           <Route path="/orders" element={<Orders />} />
           <Route path="/seller-orders" element={<SellerOrders />} />
+          <Route path="/sales" element={<Sales />} />
           <Route path="/cart" element={<Cart />} />
 
           <Route path="/admin" element={<AdminRoute><AdminLayout /></AdminRoute>}>

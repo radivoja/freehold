@@ -17,9 +17,9 @@ class OrderController(private val orderService: OrderService) {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    fun createOrder(@RequestBody request: CreateOrderRequest, @AuthenticationPrincipal jwt: Jwt): OrderResponse {
+    fun buy(@RequestBody request: CreateOrderRequest, @AuthenticationPrincipal jwt: Jwt): OrderResponse {
         jwt.checkOwner(request.customerId)
-        return orderService.createOrder(request)
+        return orderService.buy(request, jwt.getClaimAsString("email") ?: "")
     }
 
     @GetMapping("/{id}")

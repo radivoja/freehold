@@ -36,6 +36,7 @@ export const goodsApi = {
   update: (id, goods) => request(`/goods/${id}`, { method: 'PUT', body: JSON.stringify(goods) }),
   delete: (id) => request(`/goods/${id}`, { method: 'DELETE' }),
   sell: (id, amount) => request(`/goods/${id}/sell/${amount}`, { method: 'PUT' }),
+  getEvents: (landownerId) => request(`/goods/events/${landownerId}`),
 }
 
 export const marketplaceApi = {

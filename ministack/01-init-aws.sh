@@ -99,6 +99,15 @@ $AWS dynamodb put-item --table-name rbac-permissions --item '{
 }'
 echo "DynamoDB ready (audit-log + rbac-permissions seeded)"
 
+$AWS dynamodb create-table --table-name buy-events \
+  --attribute-definitions AttributeName=landownerId,AttributeType=S AttributeName=eventId,AttributeType=S \
+  --key-schema AttributeName=landownerId,KeyType=HASH AttributeName=eventId,KeyType=RANGE \
+  --billing-mode PAY_PER_REQUEST 2>/dev/null || echo "buy-events table already exists"
+
+# SQS
+$AWS sqs create-queue --queue-name order-events
+echo "SQS ready"
+
 # S3 Buckets (idempotent)
 $AWS s3 mb s3://freehold-invoices 2>/dev/null || echo "freehold-invoices bucket already exists"
 $AWS s3 mb s3://freehold-spa 2>/dev/null || echo "freehold-spa bucket already exists"
