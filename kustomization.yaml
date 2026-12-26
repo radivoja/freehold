@@ -1,0 +1,22 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: freehold
+resources:
+  - k8s/namespace.yaml
+  - k8s/postgres-pvc.yaml
+  - k8s/postgres.yaml
+  - k8s/postgres-service.yaml
+  - k8s/ministack-pvc.yaml
+  - k8s/ministack.yaml
+  - k8s/ministack-service.yaml
+configMapGenerator:
+  - name: postgres-init
+    files:
+      - postgres/init.sql
+  - name: ministack-init
+    files:
+      - ministack/01-init-aws.sh
+  - name: ministack-lambda
+    files:
+      - post-confirmation.py=lambda/post-confirmation/index.py
+      - authorizer.py=lambda/authorizer/index.py

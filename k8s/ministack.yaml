@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ministack
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: ministack
+  template:
+    metadata:
+      labels:
+        app: ministack
+    spec:
+      initContainers:
+        - name: ministack-init
+          image: ministackorg/ministack:1.6.3
+          command: ["bash", "/scripts/01-init-aws.sh"]
+          env:
+            - name: PERSIST_STATE
+              value: "1"
+            - name: STATE_DIR
+              value: /state
+          volumeMounts:
+            - name: data
+              mountPath: /state
+            - name: data
+              mountPath: /init
+              subPath: cognito-config
+            - name: script
+              mountPath: /scripts
+            - name: lambda
+              mountPath: /lambda
+      containers:
+        - name: ministack
+          image: ministackorg/ministack:1.6.3
+          ports:
+            - containerPort: 4566
+          env:
+            - name: PERSIST_STATE
+              value: "1"
+            - name: STATE_DIR
+              value: /state
+          volumeMounts:
+            - name: data
+              mountPath: /state
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: ministack-data
+        - name: script
+          configMap:
+            name: ministack-init
+        - name: lambda
+          configMap:
+            name: ministack-lambda
+            items:
+              - key: post-confirmation.py
+                path: post-confirmation/index.py
+              - key: authorizer.py
+                path: authorizer/index.py
