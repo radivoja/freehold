@@ -8,10 +8,11 @@ private const val QUEUE_NAME = "order-events"
 
 @Component
 class BuyEventProducer(private val sqsTemplate: SqsTemplate) {
+    
     fun publish(order: Order, customerName: String) {
         order.items.forEach { item ->
             val event = BuyEvent(
-                eventId = java.util.UUID.randomUUID().toString(),
+                eventId = "ORDER#${order.id}#GOODS#${item.goodsId}",
                 landownerId = item.sellerId.toString(),
                 customerId = order.customerId.toString(),
                 customerName = customerName,

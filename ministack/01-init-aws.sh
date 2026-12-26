@@ -118,6 +118,7 @@ $AWS dynamodb create-table --table-name buy-events \
 
 # SQS
 $AWS sqs create-queue --queue-name order-events
+$AWS sqs create-queue --queue-name order-cancelled-events
 echo "SQS ready"
 
 # S3 Buckets (idempotent)

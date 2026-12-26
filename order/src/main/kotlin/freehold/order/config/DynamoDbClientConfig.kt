@@ -17,8 +17,7 @@ class DynamoDbClientConfig {
         @Value("\${aws.endpoint:}") endpoint: String,
         @Value("\${aws.region:us-east-1}") region: String
     ): DynamoDbClient {
-        val builder = DynamoDbClient.builder()
-            .region(Region.of(region))
+        val builder = DynamoDbClient.builder().region(Region.of(region))
 
         if (endpoint.isNotBlank()) {
             builder.endpointOverride(URI.create(endpoint))

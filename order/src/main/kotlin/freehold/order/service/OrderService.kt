@@ -8,6 +8,7 @@ import freehold.order.domain.OrderItem
 import freehold.order.domain.OrderRepository
 import freehold.order.domain.OrderStatus
 import freehold.order.event.BuyEventProducer
+import freehold.order.event.CancelEventProducer
 import org.slf4j.LoggerFactory
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageRequest
@@ -32,7 +33,8 @@ data class GoodsInfo(
 class OrderService(
     private val orderRepository: OrderRepository,
     private val goodsRestClient: RestClient,
-    private val buyEventProducer: BuyEventProducer
+    private val buyEventProducer: BuyEventProducer,
+    private val cancelEventProducer: CancelEventProducer
 )
 
 {
@@ -43,7 +45,8 @@ class OrderService(
         val order = Order(
             customerId = request.customerId,
             status = OrderStatus.PENDING,
-            createdAt = LocalDateTime.now())
+            createdAt = LocalDateTime.now()
+        )
 
         val items = request.items.map { item ->
             if (item.quantity < 1) {
@@ -141,6 +144,12 @@ class OrderService(
             orderRepository.save(order)
             log.error("Restore failed for order {}: {}", order.id, e.message)
             throw ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Could not restore stock, try again later")
+        }
+
+        try {
+            cancelEventProducer.sendCancelEvent(order)
+        } catch (e: Exception) {
+            log.error("Cancel event failed for order {}: {}", order.id, e.message)
         }
 
         return order.toResponse()

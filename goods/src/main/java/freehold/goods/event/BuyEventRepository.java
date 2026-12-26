@@ -3,9 +3,11 @@ package freehold.goods.event;
 import org.springframework.stereotype.Repository;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
+import software.amazon.awssdk.services.dynamodb.model.ConditionalCheckFailedException;
 import software.amazon.awssdk.services.dynamodb.model.PutItemRequest;
 
 import software.amazon.awssdk.services.dynamodb.model.QueryRequest;
+import software.amazon.awssdk.services.dynamodb.model.UpdateItemRequest;
 
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -37,10 +39,29 @@ public class BuyEventRepository {
             "eventDate", AttributeValue.fromS(eventDate)
         );
 
-        dynamoDbClient.putItem(PutItemRequest.builder()
+        try {
+            dynamoDbClient.putItem(PutItemRequest.builder()
+                .tableName(TABLE_NAME)
+                .item(item)
+                .conditionExpression("attribute_not_exists(eventId)")
+                .build());
+        } catch (ConditionalCheckFailedException e) {
+            // the same event came twice, or the order was cancelled first, nothing to save
+        }
+    }
+
+    public void markCancelled(CancelEvent event) {
+        // the same id the order service gives the buy event
+        String eventId = "ORDER#" + event.orderId() + "#GOODS#" + event.goodsId();
+
+        dynamoDbClient.updateItem(UpdateItemRequest.builder()
             .tableName(TABLE_NAME)
-            .item(item)
-            .conditionExpression("attribute_not_exists(eventId)")
+            .key(Map.of(
+                "landownerId", AttributeValue.fromS(event.landownerId()),
+                "eventId", AttributeValue.fromS(eventId)
+            ))
+            .updateExpression("SET cancelled = :yes")
+            .expressionAttributeValues(Map.of(":yes", AttributeValue.fromBool(true)))
             .build());
     }
 
@@ -49,6 +70,7 @@ public class BuyEventRepository {
             .tableName(TABLE_NAME)
             .indexName("by-date")
             .keyConditionExpression("eventDate = :d")
+            .filterExpression("attribute_not_exists(cancelled)")
             .expressionAttributeValues(Map.of(":d", AttributeValue.fromS(eventDate)))
             .scanIndexForward(false)
             .build();
@@ -72,6 +94,7 @@ public class BuyEventRepository {
         QueryRequest query = QueryRequest.builder()
             .tableName(TABLE_NAME)
             .keyConditionExpression("landownerId = :lid")
+            .filterExpression("attribute_not_exists(cancelled)")
             .expressionAttributeValues(Map.of(":lid", AttributeValue.fromS(landownerId)))
             .build();
 
