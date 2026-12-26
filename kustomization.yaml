@@ -28,3 +28,7 @@ configMapGenerator:
     files:
       - post-confirmation.py=lambda/post-confirmation/index.py
       - authorizer.py=lambda/authorizer/index.py
+images:
+  - name: freehold-goods
+    newName: ghcr.io/radivoja/freehold-goods
+    newTag: 83196ff3be4ac406afe0204e4fb404238c97ecf2
