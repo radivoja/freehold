@@ -5,6 +5,12 @@ on:
 jobs:
   goods:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v7
       - run: docker compose build goods
+      - run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+      - run: docker tag freehold-goods ghcr.io/radivoja/freehold-goods:${{ github.sha }}
+      - run: docker push ghcr.io/radivoja/freehold-goods:${{ github.sha }}
