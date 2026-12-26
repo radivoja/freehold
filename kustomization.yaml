@@ -35,3 +35,9 @@ images:
   - name: freehold-spa
     newName: ghcr.io/radivoja/freehold-spa
     newTag: ccc3c6df6c8f14b66789670c186e376224b77175
+  - name: freehold-marketplace
+    newName: ghcr.io/radivoja/freehold-marketplace
+    newTag: f3f1bb4aa7f332e9083a5e13d7ab2aa2135474fd
+  - name: freehold-order
+    newName: ghcr.io/radivoja/freehold-order
+    newTag: f3f1bb4aa7f332e9083a5e13d7ab2aa2135474fd
