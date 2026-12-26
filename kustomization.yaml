@@ -32,3 +32,6 @@ images:
   - name: freehold-goods
     newName: ghcr.io/radivoja/freehold-goods
     newTag: 0a86dd36093a3b5ab7f2f3694b429c95cd3abd79
+  - name: freehold-spa
+    newName: ghcr.io/radivoja/freehold-spa
+    newTag: ccc3c6df6c8f14b66789670c186e376224b77175
