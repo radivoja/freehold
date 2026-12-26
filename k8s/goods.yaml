@@ -28,6 +28,10 @@ spec:
               path: /goods/actuator/health
               port: 8090
             periodSeconds: 2
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
           env:
             - name: AWS_ENDPOINT
               value: http://ministack:4566
