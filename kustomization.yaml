@@ -31,4 +31,4 @@ configMapGenerator:
 images:
   - name: freehold-goods
     newName: ghcr.io/radivoja/freehold-goods
-    newTag: 83196ff3be4ac406afe0204e4fb404238c97ecf2
+    newTag: 0a86dd36093a3b5ab7f2f3694b429c95cd3abd79

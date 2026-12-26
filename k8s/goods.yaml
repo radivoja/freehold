@@ -23,6 +23,11 @@ spec:
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8090
+          readinessProbe:
+            httpGet:
+              path: /goods/actuator/health
+              port: 8090
+            periodSeconds: 2
           env:
             - name: AWS_ENDPOINT
               value: http://ministack:4566
