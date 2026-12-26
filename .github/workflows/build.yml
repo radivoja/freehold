@@ -3,14 +3,18 @@ on:
   push:
     branches: [master]
 jobs:
-  goods:
+  build:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [goods, marketplace, order, spa]
     permissions:
       contents: read
       packages: write
     steps:
       - uses: actions/checkout@v7
-      - run: docker compose build goods
+      - run: docker compose build ${{ matrix.service }}
       - run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-      - run: docker tag freehold-goods ghcr.io/radivoja/freehold-goods:${{ github.sha }}
-      - run: docker push ghcr.io/radivoja/freehold-goods:${{ github.sha }}
+      - run: docker tag freehold-${{ matrix.service }} ghcr.io/radivoja/freehold-${{ matrix.service }}:${{ github.sha }}
+      - run: docker push ghcr.io/radivoja/freehold-${{ matrix.service }}:${{ github.sha }}
