@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: order
+  template:
+    metadata:
+      labels:
+        app: order
+    spec:
+      initContainers:
+        - name: wait-for-ministack
+          image: freehold-order:latest
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "-c", "until curl -sf -o /dev/null http://ministack:4566; do sleep 2; done"]
+      containers:
+        - name: order
+          image: freehold-order:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8093
+          env:
+            - name: AWS_ENDPOINT
+              value: http://ministack:4566
+            - name: AWS_REGION
+              value: us-east-1
+            - name: SPRING_DATASOURCE_URL
+              value: jdbc:postgresql://postgres:5432/freehold_order
+            - name: SPRING_DATASOURCE_USERNAME
+              value: freehold
+            - name: SPRING_DATASOURCE_PASSWORD
+              value: freehold
+            - name: GOODS_SERVICE_URL
+              value: http://goods:8090/goods
+            - name: GOODS_SERVICE_SECRET
+              value: local-dev-secret
+          volumeMounts:
+            - name: cognito-config
+              mountPath: /cognito
+              subPath: cognito-config
+              readOnly: true
+      volumes:
+        - name: cognito-config
+          persistentVolumeClaim:
+            claimName: ministack-data

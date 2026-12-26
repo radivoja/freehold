@@ -9,6 +9,14 @@ resources:
   - k8s/ministack-pvc.yaml
   - k8s/ministack.yaml
   - k8s/ministack-service.yaml
+  - k8s/goods.yaml
+  - k8s/goods-service.yaml
+  - k8s/marketplace.yaml
+  - k8s/marketplace-service.yaml
+  - k8s/order.yaml
+  - k8s/order-service.yaml
+  - k8s/spa.yaml
+  - k8s/spa-service.yaml
 configMapGenerator:
   - name: postgres-init
     files:
