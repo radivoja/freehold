@@ -23,6 +23,12 @@ spec:
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8091
+          startupProbe:
+            httpGet:
+              path: /marketplace/market
+              port: 8091
+            periodSeconds: 2
+            failureThreshold: 150
           readinessProbe:
             httpGet:
               path: /marketplace/actuator/health
